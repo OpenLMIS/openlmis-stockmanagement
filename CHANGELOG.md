@@ -2,7 +2,7 @@
 ==================
 
 Improvements:
-* [OLMIS-8433](https://openlmis.atlassian.net/browse/OLMIS-8433): `GET /api/v2/stockCardSummaries` returns products with the same number of stock cards in a fixed order, by product code, instead of the order in which referencedata returned them. Paging through the summaries no longer repeats or skips a product, and the order is the same with and without `nonEmptyOnly`.
+* [OLMIS-8433](https://openlmis.atlassian.net/browse/OLMIS-8433): `GET /api/v2/stockCardSummaries` returns products with the same number of stock cards in a fixed order, by product code, instead of the order in which referencedata returned them. The stock card summaries endpoint for external integrations orders such products by product code, then program code. Paging through the summaries no longer repeats or skips a product, and the order is the same with and without `nonEmptyOnly`.
 
 5.4.3 / 2026-12-10
 ==================
