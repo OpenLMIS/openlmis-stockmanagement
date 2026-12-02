@@ -16,7 +16,6 @@
 package org.openlmis.stockmanagement.service;
 
 import static java.util.Arrays.asList;
-import static java.util.Collections.singleton;
 import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 import static java.util.UUID.randomUUID;
@@ -33,11 +32,11 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_BLOCKED_PHYSICAL_INVENTORY;
+import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_NOT_FOUND;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL;
 
 import java.time.LocalDate;
@@ -388,6 +387,34 @@ public class StockEventsServiceTest {
   }
 
   @Test
+  public void findStockEventLineItemsShouldReportRowLinkedToMissingLineItemAsNotFound() {
+    final StockEventLineItem lineItem = eventLineItem();
+    final StockEvent event = eventWithLineItems(lineItem);
+    final UUID eventId = event.getId();
+    final UUID missingLineItemId = randomUUID();
+    StockCardDto cardDto = StockCardDto.builder()
+        .orderable(OrderableDto.builder().productCode(PRODUCT_CODE).build())
+        .lineItems(asList(row(eventId, lineItem.getId(), DOC_1),
+            row(eventId, missingLineItemId, DOC_2)))
+        .build();
+    when(stockCardService.findStockCardsByIds(anyCollection()))
+        .thenReturn(singletonList(cardDto));
+
+    Map<String, StockEventLineDetailDto> rows =
+        stockEventsService.findStockEventLineItems(eventId, pageable).getContent().stream()
+            .collect(toMap(StockEventLineDetailDto::getDocumentNumber, identity()));
+
+    verify(cancelValidationService).evaluate(eq(event), evaluatedCaptor.capture());
+    assertThat(evaluatedCaptor.getValue(), contains(lineItem));
+    assertThat(rows.get(DOC_1).getCancellable(), is(true));
+    StockEventCancellationLineErrorDto brokenLinkError = rows.get(DOC_2).getCancellationError();
+    assertThat(rows.get(DOC_2).getCancellable(), is(false));
+    assertThat(brokenLinkError.getStockEventLineItemId(), is(missingLineItemId));
+    assertThat(brokenLinkError.getMessageKey(), is(ERROR_EVENT_LINE_ITEM_NOT_FOUND));
+    assertThat(brokenLinkError.getMessage(), is(LOCALIZED));
+  }
+
+  @Test
   public void findStockEventLineItemsShouldCheckCancellationOnlyForRowsOfTheRequestedPage() {
     final StockEventLineItem first = eventLineItem();
     final StockEventLineItem second = eventLineItem();
@@ -531,18 +558,14 @@ public class StockEventsServiceTest {
   }
 
   @Test
-  public void findStockEventShouldBeReversibleOnlyWhenALinkedLineItemCanBeCancelled() {
+  public void findStockEventShouldBeReversibleOnlyWhenALineItemCanBeCancelled() {
     StockEvent event = new StockEventDataBuilder().withEventOrigin(EventOrigin.ISSUE).build();
     UUID eventId = event.getId();
-    UUID linkedLineItemId = randomUUID();
     when(stockEventsRepository.findById(eventId)).thenReturn(Optional.of(event));
     when(stockEventsRepository.aggregateLineItemsByEventIds(anySet()))
         .thenReturn(singletonList(new StockEventLineItemAggregate(
             eventId, 2L, 2L, LocalDate.of(2026, Month.FEBRUARY, 10))));
-    when(stockCardLineItemRepository.findOriginEventLineItemIdsByOriginEvent(eventId))
-        .thenReturn(singletonList(linkedLineItemId));
-    when(cancelValidationService.hasCancellableLine(event, singleton(linkedLineItemId)))
-        .thenReturn(true, false);
+    when(cancelValidationService.hasCancellableLine(event)).thenReturn(true, false);
 
     assertThat(stockEventsService.findStockEvent(eventId).getReversible(), is(true));
     assertThat(stockEventsService.findStockEvent(eventId).getReversible(), is(false));
@@ -560,7 +583,6 @@ public class StockEventsServiceTest {
             eventId, 2L, 2L, LocalDate.of(2026, Month.FEBRUARY, 10))));
 
     assertThat(stockEventsService.findStockEvent(eventId).getReversible(), is(false));
-    verify(stockCardLineItemRepository, never()).findOriginEventLineItemIdsByOriginEvent(any());
     verifyNoInteractions(cancelValidationService);
   }
 

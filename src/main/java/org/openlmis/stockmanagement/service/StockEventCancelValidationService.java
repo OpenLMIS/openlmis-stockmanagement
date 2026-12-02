@@ -21,7 +21,6 @@ import static java.util.Collections.emptyMap;
 import static java.util.Comparator.naturalOrder;
 import static java.util.function.Function.identity;
 import static java.util.stream.Collectors.groupingBy;
-import static java.util.stream.Collectors.toList;
 import static java.util.stream.Collectors.toMap;
 import static java.util.stream.Collectors.toSet;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_CANCELLATION_VALIDATION;
@@ -30,6 +29,7 @@ import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITE
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_IS_CANCELLATION;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_NOT_CANCELLABLE;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_NOT_FOUND;
+import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_NO_LINE_ITEMS;
 
 import java.time.LocalDate;
@@ -37,6 +37,7 @@ import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,7 @@ import org.openlmis.stockmanagement.exception.StockEventCancellationException;
 import org.openlmis.stockmanagement.exception.ValidationMessageException;
 import org.openlmis.stockmanagement.repository.PhysicalInventoriesRepository;
 import org.openlmis.stockmanagement.repository.StockCardLineItemReasonRepository;
+import org.openlmis.stockmanagement.repository.StockCardLineItemRepository;
 import org.openlmis.stockmanagement.repository.StockEventLineItemRepository;
 import org.openlmis.stockmanagement.repository.custom.SubmittedPhysicalInventoryLine;
 import org.openlmis.stockmanagement.util.Message;
@@ -79,6 +81,7 @@ public class StockEventCancelValidationService {
   private final StockEventLineItemRepository stockEventLineItemRepository;
   private final PhysicalInventoriesRepository physicalInventoriesRepository;
   private final StockCardLineItemReasonRepository reasonRepository;
+  private final StockCardLineItemRepository stockCardLineItemRepository;
 
   /**
    * Validates that the selected line items of the given event can be cancelled. Collects every
@@ -120,7 +123,10 @@ public class StockEventCancelValidationService {
     Set<UUID> lineItemIds = lineItems.stream()
         .map(StockEventLineItem::getId)
         .collect(toSet());
-    List<CancellationRule> rules = cancellationRules(event,
+    // Ids of the event's line items that a stock card line item points at, loaded once per event.
+    Set<UUID> linkedLineItemIds = new HashSet<>(
+        stockCardLineItemRepository.findOriginEventLineItemIdsByOriginEvent(event.getId()));
+    List<CancellationRule> rules = cancellationRules(event, linkedLineItemIds,
         findAlreadyCancelledIds(lineItemIds), findReasons(lineItems));
 
     Map<UUID, StockEventCancellationLineErrorDto> ruleErrors = new HashMap<>();
@@ -156,31 +162,30 @@ public class StockEventCancelValidationService {
   }
 
   /**
-   * Tells whether at least one of the given line items of an event can still be cancelled.
+   * Tells whether at least one line item of an event can still be cancelled.
    *
-   * @param event             the stock event.
-   * @param linkedLineItemIds ids of the event's line items that a stock card line item points at.
-   *                          Only those can be selected for cancellation; the others were
-   *                          recorded before cancelling was introduced.
-   * @return true when at least one of them passes every cancellation rule.
+   * @param event the stock event.
+   * @return true when at least one of its line items passes every cancellation rule.
    */
-  public boolean hasCancellableLine(StockEvent event, Set<UUID> linkedLineItemIds) {
-    List<StockEventLineItem> candidates = event.getLineItems().stream()
-        .filter(lineItem -> linkedLineItemIds.contains(lineItem.getId()))
-        .collect(toList());
-    return !candidates.isEmpty() && evaluate(event, candidates).size() < candidates.size();
+  public boolean hasCancellableLine(StockEvent event) {
+    List<StockEventLineItem> lineItems = event.getLineItems();
+    return !lineItems.isEmpty() && evaluate(event, lineItems).size() < lineItems.size();
   }
 
   // The ordered checks a line item must pass to be cancellable; the first failing one is reported.
   // A new cancellation constraint is added here rather than by editing the validation loop. The
   // physical inventory check runs after these, for all remaining line items in one query.
-  private List<CancellationRule> cancellationRules(StockEvent event,
+  private List<CancellationRule> cancellationRules(StockEvent event, Set<UUID> linkedLineItemIds,
       Set<UUID> alreadyCancelledIds, Map<UUID, StockCardLineItemReason> reasonsById) {
     return asList(
         // Must stay first: a cancellation is an adjustment too, so this is the only rule keeping a
         // reversal from being reversed.
         lineItem -> isCancellationReason(lineItem, reasonsById)
             ? lineError(lineItem, ERROR_EVENT_LINE_ITEM_IS_CANCELLATION, null) : null,
+        // Only a line item a stock card line item points at can be cancelled precisely; line items
+        // recorded before that link existed have none.
+        lineItem -> !linkedLineItemIds.contains(lineItem.getId())
+            ? lineError(lineItem, ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL, null) : null,
         lineItem -> !isCancellable(event, lineItem, reasonsById)
             ? lineError(lineItem, ERROR_EVENT_LINE_ITEM_NOT_CANCELLABLE, null) : null,
         lineItem -> alreadyCancelledIds.contains(lineItem.getId())

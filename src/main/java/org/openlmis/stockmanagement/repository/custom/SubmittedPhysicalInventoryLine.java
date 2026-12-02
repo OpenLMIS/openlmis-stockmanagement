@@ -15,7 +15,10 @@
 
 package org.openlmis.stockmanagement.repository.custom;
 
+import java.sql.Date;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.UUID;
 import lombok.AllArgsConstructor;
@@ -36,4 +39,25 @@ public class SubmittedPhysicalInventoryLine {
   private final ZonedDateTime processedDate;
   private final UUID orderableId;
   private final UUID lotId;
+
+  /**
+   * Builds a line from a row of
+   * {@code PhysicalInventoriesRepository.findSubmittedLineRowsOfOrderablesFrom}: inventory id,
+   * occurred date, document number, processed date, orderable id and lot id, ids as text.
+   *
+   * @param row the native query row.
+   * @return the line.
+   */
+  public static SubmittedPhysicalInventoryLine fromRow(Object[] row) {
+    Timestamp processedDate = (Timestamp) row[3];
+    return new SubmittedPhysicalInventoryLine(
+        UUID.fromString((String) row[0]),
+        ((Date) row[1]).toLocalDate(),
+        (String) row[2],
+        processedDate == null
+            ? null
+            : ZonedDateTime.ofInstant(processedDate.toInstant(), ZoneOffset.UTC),
+        UUID.fromString((String) row[4]),
+        row[5] == null ? null : UUID.fromString((String) row[5]));
+  }
 }

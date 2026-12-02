@@ -29,6 +29,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.when;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_DEBIT_QUANTITY_EXCEED_SOH;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_BLOCKED_PHYSICAL_INVENTORY;
+import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
@@ -292,11 +293,11 @@ public class StockEventCancelServiceIntegrationTest extends BaseIntegrationTest 
     Set<UUID> linked = linkedLineItemIdsOf(issueId);
 
     assertEquals(singleton(onlyLineItemOf(issueId).getId()), linked);
-    assertTrue(cancelValidationService.hasCancellableLine(eventOf(issueId), linked));
+    assertTrue(cancelValidationService.hasCancellableLine(eventOf(issueId)));
 
     savePhysicalInventory(MOVEMENT_DATE.plusDays(1), null);
 
-    assertFalse(cancelValidationService.hasCancellableLine(eventOf(issueId), linked));
+    assertFalse(cancelValidationService.hasCancellableLine(eventOf(issueId)));
   }
 
   @Test
@@ -314,7 +315,15 @@ public class StockEventCancelServiceIntegrationTest extends BaseIntegrationTest 
     Set<UUID> linked = linkedLineItemIdsOf(issueId);
 
     assertTrue(linked.isEmpty());
-    assertFalse(cancelValidationService.hasCancellableLine(eventOf(issueId), linked));
+    assertFalse(cancelValidationService.hasCancellableLine(eventOf(issueId)));
+    // the cancel endpoint refuses it with the same reason the read paths report
+    try {
+      cancel(issueId, cancelledIssue);
+      fail("expected the cancellation to be refused");
+    } catch (StockEventCancellationException expected) {
+      assertEquals(ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL,
+          expected.getLineErrors().get(0).getMessageKey());
+    }
   }
 
   private UUID issue(int quantity, LocalDate occurredDate) {

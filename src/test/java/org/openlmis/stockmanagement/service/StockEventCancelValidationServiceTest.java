@@ -28,6 +28,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,6 +36,7 @@ import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITE
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_BLOCKED_PHYSICAL_INVENTORY;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_IS_CANCELLATION;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_NOT_CANCELLABLE;
+import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL;
 import static org.openlmis.stockmanagement.service.StockEventCancelValidationService.CANCEL_MOVEMENT_TAG;
 import static org.openlmis.stockmanagement.service.StockEventCancelValidationService.PHYSICAL_INVENTORY_TYPE;
 
@@ -62,6 +64,7 @@ import org.openlmis.stockmanagement.exception.StockEventCancellationException;
 import org.openlmis.stockmanagement.exception.ValidationMessageException;
 import org.openlmis.stockmanagement.repository.PhysicalInventoriesRepository;
 import org.openlmis.stockmanagement.repository.StockCardLineItemReasonRepository;
+import org.openlmis.stockmanagement.repository.StockCardLineItemRepository;
 import org.openlmis.stockmanagement.repository.StockEventLineItemRepository;
 import org.openlmis.stockmanagement.repository.custom.SubmittedPhysicalInventoryLine;
 
@@ -77,6 +80,9 @@ public class StockEventCancelValidationServiceTest {
 
   @Mock
   private StockCardLineItemReasonRepository reasonRepository;
+
+  @Mock
+  private StockCardLineItemRepository stockCardLineItemRepository;
 
   @InjectMocks
   private StockEventCancelValidationService service;
@@ -436,19 +442,18 @@ public class StockEventCancelValidationServiceTest {
   }
 
   @Test
-  public void shouldFindCancellableLineWhenOneLinkedLineItemPassesTheRules() {
+  public void shouldFindCancellableLineWhenOneLineItemPassesTheRules() {
     StockEventLineItem cancellable = issueLineItem(UUID.randomUUID());
     StockEventLineItem reversed = issueLineItem(UUID.randomUUID());
     StockEvent event = eventWith(cancellable, reversed);
     when(stockEventLineItemRepository.findByReversesEventLineItemIdIn(anyCollection()))
         .thenReturn(singletonList(reversing(reversed)));
 
-    assertTrue(service.hasCancellableLine(event,
-        new HashSet<>(asList(cancellable.getId(), reversed.getId()))));
+    assertTrue(service.hasCancellableLine(event));
   }
 
   @Test
-  public void shouldFindNoCancellableLineWhenEveryLinkedLineItemFails() {
+  public void shouldFindNoCancellableLineWhenEveryLineItemFails() {
     StockEventLineItem reversed = issueLineItem(UUID.randomUUID());
     StockEventLineItem blocked = issueLineItem(UUID.randomUUID());
     StockEvent event = eventWith(reversed, blocked);
@@ -456,28 +461,40 @@ public class StockEventCancelValidationServiceTest {
         .thenReturn(singletonList(reversing(reversed)));
     stubInventoryLines(laterInventoryLineFor(blocked, PI_DOCUMENT_NUMBER));
 
-    assertFalse(service.hasCancellableLine(event,
-        new HashSet<>(asList(reversed.getId(), blocked.getId()))));
+    assertFalse(service.hasCancellableLine(event));
   }
 
   @Test
-  public void shouldIgnoreLineItemsThatAreNotLinkedWhenLookingForCancellableLine() {
-    StockEventLineItem notLinked = issueLineItem(UUID.randomUUID());
-    StockEventLineItem reversed = issueLineItem(UUID.randomUUID());
-    StockEvent event = eventWith(notLinked, reversed);
-    when(stockEventLineItemRepository.findByReversesEventLineItemIdIn(anyCollection()))
-        .thenReturn(singletonList(reversing(reversed)));
-
-    assertFalse(service.hasCancellableLine(event, singleton(reversed.getId())));
-  }
-
-  @Test
-  public void shouldFindNoCancellableLineWithoutQueryingWhenNoLineItemIsLinked() {
+  public void shouldFindNoCancellableLineWhenNoLineItemIsLinked() {
     StockEvent event = eventWith(issueLineItem(UUID.randomUUID()));
+    linkOnly(event);
 
-    assertFalse(service.hasCancellableLine(event, emptySet()));
-    verifyNoInteractions(stockEventLineItemRepository, physicalInventoriesRepository,
-        reasonRepository);
+    assertFalse(service.hasCancellableLine(event));
+  }
+
+  @Test
+  public void shouldReportRecordedBeforeReversalWhenNoStockCardLineItemPointsAtLineItem() {
+    StockEventLineItem notLinked = issueLineItem(UUID.randomUUID());
+    StockEvent event = eventWith(notLinked);
+    linkOnly(event);
+
+    StockEventCancellationLineErrorDto error = assertSingleLineError(event, notLinked.getId());
+
+    assertEquals(ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL, error.getMessageKey());
+  }
+
+  @Test
+  public void shouldReportIsCancellationBeforeRecordedBeforeReversal() {
+    UUID cancelReasonId = UUID.randomUUID();
+    StockEventLineItem cancellation = reasonLineItem(UUID.randomUUID(), cancelReasonId);
+    StockEvent event = eventWith(cancellation);
+    linkOnly(event);
+    when(reasonRepository.findByIdIn(anyCollection()))
+        .thenReturn(singletonList(cancelReason(cancelReasonId)));
+
+    StockEventCancellationLineErrorDto error = assertSingleLineError(event, cancellation.getId());
+
+    assertEquals(ERROR_EVENT_LINE_ITEM_IS_CANCELLATION, error.getMessageKey());
   }
 
   @Test(expected = ValidationMessageException.class)
@@ -513,7 +530,17 @@ public class StockEventCancelValidationServiceTest {
     event.setFacilityId(facilityId);
     event.setEventOrigin(EventOrigin.ADJUSTMENT);
     event.setLineItems(asList(lineItems));
+    // Every line item is linked from a stock card line item unless a test says otherwise.
+    lenient()
+        .when(stockCardLineItemRepository.findOriginEventLineItemIdsByOriginEvent(event.getId()))
+        .thenReturn(event.getLineItems().stream().map(StockEventLineItem::getId).collect(toList()));
     return event;
+  }
+
+  private void linkOnly(StockEvent event, UUID... linkedLineItemIds) {
+    lenient()
+        .when(stockCardLineItemRepository.findOriginEventLineItemIdsByOriginEvent(event.getId()))
+        .thenReturn(asList(linkedLineItemIds));
   }
 
   private StockEventLineItem issueLineItem(UUID id) {

@@ -20,6 +20,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.openlmis.stockmanagement.domain.physicalinventory.PhysicalInventory;
 import org.openlmis.stockmanagement.repository.custom.SubmittedPhysicalInventoryLine;
 import org.springframework.data.jpa.repository.Query;
@@ -49,10 +50,10 @@ public interface PhysicalInventoriesRepository
    * orders each inventory against its movement. No lot is bound as a parameter, so an untyped null
    * (which Postgres rejects) never reaches the query.
    *
-   * <p>Two queries on purpose. Joining the inventory line items to the inventories in a single
-   * statement lets Postgres scan every inventory line item of the instance, while starting from
-   * the few inventories of one facility and program reaches their line items through the
-   * physical inventory id index.
+   * <p>One statement, but the inventories are selected first in a materialized CTE: joining the
+   * inventory line items to the inventories directly lets Postgres scan every inventory line item
+   * of the instance, while starting from the few inventories of one facility and program reaches
+   * their line items through the physical inventory id index.
    *
    * @param programId    program id.
    * @param facilityId   facility id.
@@ -65,31 +66,33 @@ public interface PhysicalInventoriesRepository
     if (orderableIds.isEmpty()) {
       return Collections.emptyList();
     }
-    List<UUID> inventoryIds = findSubmittedIdsFrom(programId, facilityId, occurredDate);
-    return inventoryIds.isEmpty()
-        ? Collections.emptyList()
-        : findLinesOfOrderables(inventoryIds, orderableIds);
+    return findSubmittedLineRowsOfOrderablesFrom(programId, facilityId, orderableIds,
+        occurredDate)
+        .stream()
+        .map(SubmittedPhysicalInventoryLine::fromRow)
+        .collect(Collectors.toList());
   }
 
-  @Query("SELECT pi.id FROM PhysicalInventory pi"
-      + " WHERE pi.programId = :programId"
-      + " AND pi.facilityId = :facilityId"
-      + " AND pi.isDraft = false"
-      + " AND pi.occurredDate >= :occurredDate")
-  List<UUID> findSubmittedIdsFrom(
+  // Ids are read as text: Hibernate has no scalar mapping for the Postgres uuid type.
+  @Query(value = "WITH inventories AS MATERIALIZED ("
+      + "  SELECT pi.id, pi.occurreddate, pi.documentnumber, pi.stockeventid"
+      + "  FROM stockmanagement.physical_inventories pi"
+      + "  WHERE pi.programid = :programId"
+      + "  AND pi.facilityid = :facilityId"
+      + "  AND pi.isdraft = false"
+      + "  AND pi.occurreddate >= :occurredDate)"
+      + " SELECT CAST(i.id AS varchar), i.occurreddate, i.documentnumber, se.processeddate,"
+      + "  CAST(li.orderableid AS varchar), CAST(li.lotid AS varchar)"
+      + " FROM inventories i"
+      + " JOIN stockmanagement.physical_inventory_line_items li"
+      + "  ON li.physicalinventoryid = i.id"
+      + " LEFT JOIN stockmanagement.stock_events se ON se.id = i.stockeventid"
+      + " WHERE li.orderableid IN (:orderableIds)"
+      + " ORDER BY i.occurreddate",
+      nativeQuery = true)
+  List<Object[]> findSubmittedLineRowsOfOrderablesFrom(
       @Param(PROGRAM_ID) UUID programId,
       @Param(FACILITY_ID) UUID facilityId,
+      @Param("orderableIds") Collection<UUID> orderableIds,
       @Param("occurredDate") LocalDate occurredDate);
-
-  @Query("SELECT new org.openlmis.stockmanagement.repository.custom.SubmittedPhysicalInventoryLine("
-      + "pi.id, pi.occurredDate, pi.documentNumber, se.processedDate, li.orderableId, li.lotId)"
-      + " FROM PhysicalInventoryLineItem li"
-      + " JOIN li.physicalInventory pi"
-      + " LEFT JOIN pi.stockEvent se"
-      + " WHERE li.physicalInventory.id IN :physicalInventoryIds"
-      + " AND li.orderableId IN :orderableIds"
-      + " ORDER BY pi.occurredDate")
-  List<SubmittedPhysicalInventoryLine> findLinesOfOrderables(
-      @Param("physicalInventoryIds") Collection<UUID> physicalInventoryIds,
-      @Param("orderableIds") Collection<UUID> orderableIds);
 }

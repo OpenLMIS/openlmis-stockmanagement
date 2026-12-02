@@ -58,7 +58,7 @@
     },
     "cancellationError": {
       "type": ["object", "null"],
-      "description": "Why the line item cannot be cancelled; null when it can. Same shape as an entry of lineErrors returned by POST /api/stockEvents/{id}/cancel: stockEventLineItemId, messageKey, message (localized) and blockingTransactions (the physical inventories recorded after the movement, when they are the reason). Line items recorded before cancellations were introduced report stockmanagement.error.event.lineItem.recordedBeforeReversal."
+      "description": "Why the line item cannot be cancelled; null when it can. Same shape as an entry of lineErrors returned by POST /api/stockEvents/{id}/cancel: stockEventLineItemId, messageKey, message (localized) and blockingTransactions (the physical inventories recorded after the movement, when they are the reason). Line items recorded before cancellations were introduced report stockmanagement.error.event.lineItem.recordedBeforeReversal. A row linked to a line item the event does not have reports stockmanagement.error.event.lineItem.notFound."
     }
   }
 }

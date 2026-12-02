@@ -18,7 +18,6 @@ package org.openlmis.stockmanagement.service;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,6 +43,8 @@ import org.openlmis.stockmanagement.repository.custom.StockEventSearchParams;
 import org.openlmis.stockmanagement.service.referencedata.UserReferenceDataService;
 import org.openlmis.stockmanagement.util.Message;
 import org.openlmis.stockmanagement.web.Pagination;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -52,6 +53,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class StockEventsService {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(StockEventsService.class);
 
   @Autowired
   private StockEventsRepository stockEventsRepository;
@@ -184,7 +187,9 @@ public class StockEventsService {
 
   // Tells, for each row, whether its line item can still be cancelled and, if not, why, by the
   // rules the cancel endpoint applies. A row without a link to its stock event line item was
-  // recorded before cancelling was introduced and cannot be selected for cancellation at all.
+  // recorded before cancelling was introduced and cannot be selected for cancellation at all. A
+  // row linked to a line item the event does not have is a data inconsistency: it is logged and
+  // reported as not found.
   private void addCancellability(StockEvent event, List<StockEventLineDetailDto> rows) {
     Map<UUID, StockEventLineItem> eventLineItems = event.getLineItems().stream()
         .collect(Collectors.toMap(StockEventLineItem::getId, Function.identity()));
@@ -200,13 +205,25 @@ public class StockEventsService {
 
     for (StockEventLineDetailDto row : rows) {
       UUID lineItemId = row.getStockEventLineItemId();
-      StockEventCancellationLineErrorDto error = eventLineItems.containsKey(lineItemId)
-          ? errors.get(lineItemId)
-          : new StockEventCancellationLineErrorDto(lineItemId,
-              MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL, null, null);
+      Message message;
+      StockEventCancellationLineErrorDto error;
+      if (lineItemId == null) {
+        message = new Message(MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL);
+        error = new StockEventCancellationLineErrorDto(null,
+            MessageKeys.ERROR_EVENT_LINE_ITEM_RECORDED_BEFORE_REVERSAL, null, null);
+      } else if (!eventLineItems.containsKey(lineItemId)) {
+        LOGGER.warn("Stock card line item of stock event {} points at line item {},"
+            + " which the event does not have", event.getId(), lineItemId);
+        message = new Message(MessageKeys.ERROR_EVENT_LINE_ITEM_NOT_FOUND, lineItemId,
+            event.getId());
+        error = new StockEventCancellationLineErrorDto(lineItemId,
+            MessageKeys.ERROR_EVENT_LINE_ITEM_NOT_FOUND, null, null);
+      } else {
+        error = errors.get(lineItemId);
+        message = error == null ? null : new Message(error.getMessageKey());
+      }
       if (error != null) {
-        error.setMessage(messageService.localize(new Message(error.getMessageKey()))
-            .getMessage());
+        error.setMessage(messageService.localize(message).getMessage());
       }
       row.setCancellable(error == null);
       row.setCancellationError(error);
@@ -234,9 +251,7 @@ public class StockEventsService {
         aggregateLineItems(Collections.singletonList(event));
     StockEventHistoryDto dto = toHistoryDto(event, aggregates.get(event.getId()));
     if (Boolean.TRUE.equals(dto.getReversible())) {
-      Set<UUID> linkedLineItemIds = new HashSet<>(
-          stockCardLineItemRepository.findOriginEventLineItemIdsByOriginEvent(event.getId()));
-      dto.setReversible(cancelValidationService.hasCancellableLine(event, linkedLineItemIds));
+      dto.setReversible(cancelValidationService.hasCancellableLine(event));
     }
     populateUsernames(Collections.singletonList(dto));
 
