@@ -6,6 +6,7 @@ Improvements:
 * [OLMIS-8439](https://openlmis.atlassian.net/browse/OLMIS-8439): `GET /api/stockCardRangeSummaries` and `GET /api/v2/stockCardSummaries` (without `nonEmptyOnly` or `lotCode`) load only the stock cards of the requested or approved orderables and of the orderables that fulfill them, instead of every stock card of the facility with its full line item history; the summaries are unchanged. Such a v2 request also checks the view right for the requested programs.
 
 Bug fixes:
+* [OLMIS-8409](https://openlmis.atlassian.net/browse/OLMIS-8409): `GET /api/stockEvents/{id}` reports `reversible` only when a line item can still be cancelled, and `GET /api/stockEvents/{id}/lineItems` tells for each line item whether it can be cancelled and why. `POST /api/stockEvents/{id}/cancel` refuses line items recorded before cancellations were introduced (new message key `stockmanagement.error.event.lineItem.recordedBeforeReversal`). Improved performance of query for physical inventories that block a cancellation.
 * [OLMIS-8383](https://openlmis.atlassian.net/browse/OLMIS-8383): The physical inventory error for a duplicated product and lot names them (product code, name and lot code) instead of showing an internal object reference.
 * [OLMIS-5784](https://openlmis.atlassian.net/browse/OLMIS-5784): The printed stock card shows the same reason rows as the stock card page for physical inventories: one row per adjustment reason, or "Physical Inventory" in the report's language when there are none, instead of Overstock, Understock or Balance adjustment.
 
