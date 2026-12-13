@@ -354,7 +354,7 @@ traits:
                   application/json:
                     schema: uuid
               400:
-                description: Cancellation validation failed. Per-line eligibility failures (e.g. a physical inventory recorded after the movement, or an already-cancelled line) are listed in lineErrors; other failures (invalid request, cancellation reason, resulting negative stock on hand, or concurrent modification) return only the general message. lineErrors is optional, so both cases match this schema.
+                description: Cancellation validation failed. Per-line failures (e.g. a later physical inventory, an already cancelled line, or event recorded before reversal feature) are listed in the optional lineErrors; other failures return only the general message.
                 body:
                   application/json:
                     schema: stockEventCancellationError
