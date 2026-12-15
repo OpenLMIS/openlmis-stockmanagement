@@ -33,6 +33,7 @@ import org.mockito.runners.MockitoJUnitRunner;
 import org.openlmis.stockmanagement.dto.referencedata.RightDto;
 import org.openlmis.stockmanagement.dto.referencedata.UserDto;
 import org.openlmis.stockmanagement.exception.AuthenticationException;
+import org.openlmis.stockmanagement.exception.PermissionMessageException;
 import org.openlmis.stockmanagement.service.referencedata.RightReferenceDataService;
 import org.openlmis.stockmanagement.service.referencedata.UserReferenceDataService;
 import org.springframework.security.core.Authentication;
@@ -53,9 +54,11 @@ public class AuthenticationHelperTest {
 
   private UUID userId = UUID.randomUUID();
 
+  private Authentication authentication;
+
   @Before
   public void setUp() {
-    Authentication authentication = mock(Authentication.class);
+    authentication = mock(Authentication.class);
     when(authentication.getPrincipal()).thenReturn(userId);
 
     SecurityContext securityContext = mock(SecurityContext.class);
@@ -81,6 +84,15 @@ public class AuthenticationHelperTest {
   public void shouldThrowExceptionIfUserDoesNotExist() {
     // given
     when(userReferenceDataService.findOne(any(UUID.class))).thenReturn(null);
+
+    // when
+    authenticationHelper.getCurrentUser();
+  }
+
+  @Test(expected = PermissionMessageException.class)
+  public void shouldThrowPermissionExceptionForServiceToken() {
+    // given
+    when(authentication.getPrincipal()).thenReturn("trusted-client");
 
     // when
     authenticationHelper.getCurrentUser();

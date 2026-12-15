@@ -16,11 +16,13 @@
 package org.openlmis.stockmanagement.util;
 
 import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_USER_NOT_FOUND;
+import static org.openlmis.stockmanagement.i18n.MessageKeys.ERROR_USER_TOKEN_REQUIRED;
 
 import java.util.UUID;
 import org.openlmis.stockmanagement.dto.referencedata.RightDto;
 import org.openlmis.stockmanagement.dto.referencedata.UserDto;
 import org.openlmis.stockmanagement.exception.AuthenticationException;
+import org.openlmis.stockmanagement.exception.PermissionMessageException;
 import org.openlmis.stockmanagement.service.referencedata.RightReferenceDataService;
 import org.openlmis.stockmanagement.service.referencedata.UserReferenceDataService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,9 +44,15 @@ public class AuthenticationHelper {
    *
    * @return UserDto entity of current user.
    * @throws AuthenticationException if user cannot be found.
+   * @throws PermissionMessageException if the token has no user (service token or API key).
    */
   public UserDto getCurrentUser() {
-    UUID userId = (UUID) SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+    Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+    if (!(principal instanceof UUID)) {
+      throw new PermissionMessageException(new Message(ERROR_USER_TOKEN_REQUIRED));
+    }
+
+    UUID userId = (UUID) principal;
     UserDto user = userReferenceDataService.findOne(userId);
 
     if (user == null) {

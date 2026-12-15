@@ -35,6 +35,8 @@ public abstract class MessageKeys {
       = SERVICE_PREFIX + ".error.shallowCopy";
   private static final String ERROR_PREFIX = SERVICE_PREFIX + ".error";
   public static final String ERROR_USER_NOT_FOUND = ERROR_PREFIX + ".user.notFound";
+  public static final String ERROR_USER_TOKEN_REQUIRED = ERROR_PREFIX
+      + ".authentication.userTokenRequired";
   public static final String ERROR_INVALID_PARAMS = ERROR_PREFIX + ".invalid.params";
   //stock card templates
   public static final String ERROR_STOCK_CARD_FIELD_INVALID =
