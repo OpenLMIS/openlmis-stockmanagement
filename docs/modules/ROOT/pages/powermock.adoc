@@ -1,0 +1,49 @@
+= Step 2: PowerMock to Mockito
+
+NOTE: Planned. This page explains the decision. The result comes when the step is done.
+
+== What is PowerMock for?
+
+Mockito puts a fake object in the place of a real one. That does not help with a static method, because no object is
+involved:
+
+[source,java]
+----
+SecurityContextHolder.getContext()
+----
+
+For years Mockito could not fake such a call. PowerMock could: it loads the class with its own class loader and changes
+the bytecode. A Mockito mock is a stand-in for the actor. PowerMock operates on the actor.
+
+== Why does it have to go?
+
+* *Java 17.* PowerMock reaches into the internals of the JDK, and Java 17 closed that door. The tests fail there, unless
+every run opens it again with `--add-opens`.
+* *Nobody maintains it.* The last release is 2.0.9 from November 2020.
+* *It needs the runner of JUnit 4*, so it also stands in the way of JUnit 5.
+
+== Why is it no longer needed?
+
+Mockito can fake static methods itself since version 3.4, with `mockStatic`. But the better question is whether a test
+needs that at all. PowerMock is in 6 test classes:
+
+[cols="2,2,2"]
+|===
+| Test | Uses PowerMock for | Plan
+
+| `PhysicalInventoryValidatorTest`, `OrderableFulfillReferenceDataServiceTest`
+| nothing, only the import of `when` and `doReturn`
+| import them from Mockito
+
+| `HomeFacilityPermissionServiceTest`, `StockEventProcessContextBuilderTest`
+| `SecurityContextHolder.getContext()`
+| no mock: `SecurityContextHolder.setContext(...)` is made for this
+
+| `JasperReportServiceTest`
+| `JasperFillManager`, `JasperExportManager`
+| `mockStatic` of Mockito
+
+| `ExportSchemaFlywayCallbackTest`
+| `Runtime.getRuntime()`
+| look at the class first: it is hard to test because it starts the process itself
+|===

@@ -1,0 +1,6 @@
+* xref:index.adoc[Overview]
+* Steps
+** xref:baseline.adoc[0. Baseline]
+** xref:gradle.adoc[1. Gradle]
+** xref:powermock.adoc[2. PowerMock to Mockito]
+* xref:gradle-for-maven-users.adoc[Gradle for Maven users]

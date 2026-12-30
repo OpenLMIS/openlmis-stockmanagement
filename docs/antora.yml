@@ -1,0 +1,8 @@
+name: stockmanagement
+title: OpenLMIS stock management, modernized
+version: ~
+nav:
+  - modules/ROOT/nav.adoc
+asciidoc:
+  attributes:
+    repo: https://github.com/ffetih/openlmis

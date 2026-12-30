@@ -1,0 +1,17 @@
+# Build the site: npx antora antora-playbook.yml, then open build/site/index.html
+site:
+  title: OpenLMIS stock management, modernized
+  url: https://ffetih.github.io/openlmis
+  start_page: stockmanagement::index.adoc
+content:
+  sources:
+    - url: .
+      branches: HEAD
+      start_path: docs
+ui:
+  bundle:
+    url: https://gitlab.com/antora/antora-ui-default/-/jobs/artifacts/HEAD/raw/build/ui-bundle.zip?job=bundle-stable
+    snapshot: true
+  supplemental_files: ./docs/supplemental-ui
+output:
+  dir: ./build/site

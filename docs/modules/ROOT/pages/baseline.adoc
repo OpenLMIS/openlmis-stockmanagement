@@ -1,0 +1,42 @@
+= Step 0: Baseline
+
+Nothing in the application changed here. The question was: does it build and pass its tests today, and how do I notice
+when that is no longer true?
+
+*Result:* 1032 tests, all passed. 793 unit tests and 239 integration tests with a real PostgreSQL.
+
+----
+scripts/test-all.sh
+----
+
+The script runs all tests in the build container of OpenLMIS, which has Java 8, and compares the names of the tests with
+`scripts/baseline-tests.txt`.
+
+== Why compare names and not only the number?
+
+An upgrade can stop finding tests, for example when the test engine changes. The build is green then, because a test that
+never runs cannot fail. A list of names shows it, and it also shows when one test is lost and another one is new.
+
+== What went wrong
+
+*The script counted old results.* A build stopped before the first test, and the script still found 1032 tests: the reports
+of the run before. Only the exit code of Gradle showed that something was wrong. Now the script deletes the old reports
+first.
+
+*Windows line endings.* Git had turned all files into CRLF, also in WSL, because of `core.autocrlf`. A Linux container
+cannot run such a script. For this repository it is off:
+
+----
+git config core.autocrlf false
+rm .git/index && git reset --hard
+----
+
+*60 tests were "missing" in the second run, although nothing had changed.* `PermissionStringDtoTest` makes random values
+and puts them into the test name:
+
+----
+shouldParse[10: BNAGX|9dfdfd25-...]   first run
+shouldParse[10: DDPIE|99298231-...]   second run
+----
+
+The list now keeps only the number, `shouldParse[10]`. The lesson: run the baseline twice before you trust it.

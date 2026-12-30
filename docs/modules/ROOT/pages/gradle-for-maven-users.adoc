@@ -1,0 +1,37 @@
+= Gradle for Maven users
+
+I come from Maven. These notes grow with the project.
+
+[cols="1,1,2"]
+|===
+| Maven | Gradle | Remember
+
+| `pom.xml` | `build.gradle` | The Gradle file is a program. It can have variables and conditions.
+| `mvn` | `gradle` | The version installed on the machine.
+| `./mvnw` | `./gradlew` | The version the project asks for. Use this one.
+| phase, goal | task | Maven has a fixed order of phases. Gradle runs a task and the tasks it depends on.
+| `mvn clean verify` | `./gradlew clean check` | `build` is `check` plus the jar.
+| `~/.m2/repository` | `~/.gradle/caches` |
+| `target/` | `build/` |
+| scope `compile` | `implementation`, `api` | `compile` in old builds. Gradle 7 removed it.
+| scope `test` | `testImplementation` | `testCompile` in old builds.
+| `mvn dependency:tree` | `./gradlew dependencies` |
+|===
+
+== Useful options
+
+`tasks --all`:: every task of the project
+`--dry-run`:: shows which tasks would run, in order, and runs none
+`--warning-mode all`:: shows what the next major version will remove
+`--continue`:: goes on after a failed task, to see all failures at once
+
+== The daemon
+
+Maven starts, works and ends. Gradle leaves a process running, so the next build starts faster. It is the reason for some
+strange errors: an old daemon can hold a lock or an old environment. `./gradlew --stop` ends the daemons of this version,
+`--no-daemon` works without one.
+
+== UP-TO-DATE
+
+Gradle remembers the inputs and outputs of a task. When neither changed, it does not run the task again and prints
+`UP-TO-DATE`. That is good for work and bad for a proof, so the test script always starts with `clean`.

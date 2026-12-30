@@ -1,0 +1,29 @@
+name: docs
+on:
+  push:
+    branches: [modernize]
+    paths: ['docs/**', 'antora-playbook.yml', '.github/workflows/docs.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npx --yes antora@3.2.3 antora-playbook.yml --log-failure-level=warn
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+      - uses: actions/deploy-pages@v5
+        id: deploy

@@ -1,0 +1,69 @@
+= Step 1: Gradle
+
+== Why first?
+
+The build tool has to run on the new Java before anything else can. Gradle 5.2 runs on Java 8 to 11, and Java 17 needs
+Gradle 7.3 or later.
+
+== Why stay with Gradle?
+
+In my https://ffetih.github.io/ftgo-application/[FTGO project] I moved from Gradle to Maven. Here I do not, because the
+OpenLMIS team uses Gradle. With the same build tool, a step of this work can still be offered to them as a pull request.
+
+== Why 6.9 and not the newest?
+
+|===
+| Version | What stands in the way
+
+| 6.9 | Two small settings, see below. It still runs on Java 8 and supports the plugin of Spring Boot 2.2.
+| 7 | It removed `compile`, `testCompile` and the old `maven` plugin. This build uses all three.
+| 9 | It needs Java 17 to run.
+|===
+
+Gradle prints what it will remove in the next major version. So the safe way is one major version at a time: fix the
+warnings, then upgrade.
+
+----
+gradle --warning-mode all tasks --all
+----
+
+There was one warning, about the JaCoCo report:
+
+[source,groovy]
+----
+additionalSourceDirs = files(sourceSets.main.allJava.srcDirs)      // before
+additionalSourceDirs.from(sourceSets.main.allJava.srcDirs)         // after
+----
+
+== Written is not the same as real
+
+`gradle-wrapper.properties` said Gradle 4.10.3, but the builds ran 5.2.1. The scripts called `gradle`, which is the
+version installed in the build container, and not `./gradlew`, which is the version the project asks for.
+Now the scripts call `./gradlew`, so the version is in one place, in the repository.
+
+== What went wrong
+
+*All tests were green, but with the old Gradle.* The wrapper was already on 6.9.4, while the test script still called
+`gradle`, so 5.2.1. IntelliJ IDEA used the wrapper and failed at once: the warning of Gradle 5 about JaCoCo had become an
+error in Gradle 6. The log shows which version really ran:
+
+----
+grep -om1 'docs.gradle.org/[0-9.]*' ../openlmis-test-all.log
+----
+
+*793 unit tests did not run.* In this build `test` depends on Checkstyle and PMD. Gradle 6 turned on the incremental
+analysis of PMD, which needs PMD 6, and the project has 5.4. So `pmdMain` failed and Gradle skipped `test`. No warning of
+Gradle 5 had announced it, because a changed default is not a removed feature.
+
+[source,groovy]
+----
+pmd {
+    toolVersion = '5.4.0'
+    incrementalAnalysis = false // needs PMD 6
+----
+
+PMD stays on 5.4 in this step. A newer version has other rules, and that is a change of its own.
+
+*"Timeout waiting to lock Build Output Cleanup Cache".* Gradle keeps a background process, the daemon, and locks the
+folder `.gradle` in the project. The daemon of IntelliJ IDEA held the lock, and the build in the container waited for it.
+The test script now has its own folder: `--project-cache-dir /tmp/gradle`.
