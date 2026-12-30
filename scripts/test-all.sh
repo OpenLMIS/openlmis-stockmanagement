@@ -12,10 +12,12 @@ docker compose up -d db log || exit 1
 for _ in $(seq 60); do docker compose exec -T db pg_isready -qh localhost && break; sleep 2; done
 
 log=../openlmis-test-all.log
-# the container works as root, so give the files back at the end
+# or a build that stops early counts the reports of the last run
+rm -rf build/test-results
+# its own cache folder, because the Gradle of the IDE locks .gradle; the container works as root, so give the files back
 docker compose run --rm -T stockmanagement sh -c "
-  gradle --no-daemon clean test integrationTest --continue; rc=\$?
-  chown -R $(id -u):$(id -g) build .gradle node_modules; exit \$rc" > "$log" 2>&1
+  ./gradlew --no-daemon --project-cache-dir /tmp/gradle clean test integrationTest jacocoTestReport --continue; rc=\$?
+  chown -R $(id -u):$(id -g) build node_modules; exit \$rc" > "$log" 2>&1
 rc=$?
 docker compose down -v >/dev/null 2>&1
 

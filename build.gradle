@@ -185,7 +185,7 @@ jacocoTestReport {
     }
 
     executionData file("$buildDir/jacoco/test.exec"), file("$buildDir/jacoco/integrationTest.exec")
-    additionalSourceDirs = files(sourceSets.main.allJava.srcDirs)
+    additionalSourceDirs.from(sourceSets.main.allJava.srcDirs)
 }
 
 checkstyle {
@@ -194,6 +194,7 @@ checkstyle {
 
 pmd {
     toolVersion = '5.4.0'
+    incrementalAnalysis = false // needs PMD 6
     consoleOutput = true
     ignoreFailures = false
     ruleSetFiles = files("config/pmd/ruleset.xml")
