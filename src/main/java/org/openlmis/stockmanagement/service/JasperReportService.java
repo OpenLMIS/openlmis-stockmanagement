@@ -351,17 +351,26 @@ public class JasperReportService {
             new JREmptyDataSource());
       } else {
         try (Connection connection = replicationDataSource.getConnection()) {
-          jasperPrint = JasperFillManager.fillReport(compiledReport, params,
-              connection);
+          jasperPrint = fillFromDatabase(compiledReport, params, connection);
         }
       }
 
-      bytes = JasperExportManager.exportReportToPdf(jasperPrint);
+      bytes = exportToPdf(jasperPrint);
     } catch (Exception e) {
       throw new JasperReportViewException(ERROR_GENERATE_REPORT_FAILED, e);
     }
 
     return bytes;
+  }
+
+  // The static calls of Jasper have their own methods, so that a test can replace them.
+  JasperPrint fillFromDatabase(JasperReport report, Map<String, Object> params,
+      Connection connection) throws JRException {
+    return JasperFillManager.fillReport(report, params, connection);
+  }
+
+  byte[] exportToPdf(JasperPrint print) throws JRException {
+    return JasperExportManager.exportReportToPdf(print);
   }
 
   JasperReport compileReportFromTemplateUrl(String templateUrl) {

@@ -21,11 +21,13 @@ import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.UUID;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openlmis.stockmanagement.dto.StockEventDto;
 import org.openlmis.stockmanagement.dto.referencedata.FacilityDto;
 import org.openlmis.stockmanagement.dto.referencedata.LotDto;
@@ -39,17 +41,11 @@ import org.openlmis.stockmanagement.service.referencedata.ProgramReferenceDataSe
 import org.openlmis.stockmanagement.testutils.StockEventDtoDataBuilder;
 import org.openlmis.stockmanagement.util.AuthenticationHelper;
 import org.openlmis.stockmanagement.util.StockEventProcessContext;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.provider.OAuth2Authentication;
 
-@RunWith(PowerMockRunner.class)
-@PrepareForTest(SecurityContextHolder.class)
-@PowerMockIgnore("javax.security.auth.*")
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class StockEventProcessContextBuilderTest {
 
   @Mock
@@ -82,10 +78,14 @@ public class StockEventProcessContextBuilderTest {
   public void setUp() {
     userDto.setId(UUID.randomUUID());
 
-    PowerMockito.mockStatic(SecurityContextHolder.class);
-    PowerMockito.when(SecurityContextHolder.getContext()).thenReturn(securityContext);
+    SecurityContextHolder.setContext(securityContext);
     when(securityContext.getAuthentication()).thenReturn(authentication);
     when(authentication.isClientOnly()).thenReturn(false);
+  }
+
+  @After
+  public void tearDown() {
+    SecurityContextHolder.clearContext();
   }
 
   @Test

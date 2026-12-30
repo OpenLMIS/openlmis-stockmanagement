@@ -20,6 +20,7 @@ import static org.junit.Assert.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
@@ -27,7 +28,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openlmis.stockmanagement.i18n.MessageKeys.STOCK_CARD_PHYSICAL_INVENTORY;
 import static org.openlmis.stockmanagement.service.JasperReportService.PI_LINES_REPORT_URL;
-import static org.powermock.api.mockito.PowerMockito.mockStatic;
 
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectOutputStream;
@@ -44,13 +44,10 @@ import java.util.Map;
 import java.util.UUID;
 import javax.sql.DataSource;
 import net.sf.jasperreports.engine.JasperCompileManager;
-import net.sf.jasperreports.engine.JasperExportManager;
-import net.sf.jasperreports.engine.JasperFillManager;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import org.junit.Before;
 import org.junit.Test;
-import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -68,13 +65,8 @@ import org.openlmis.stockmanagement.i18n.MessageService;
 import org.openlmis.stockmanagement.service.report.ReportService;
 import org.openlmis.stockmanagement.testutils.StockCardDtoDataBuilder;
 import org.openlmis.stockmanagement.util.Message;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
 import org.springframework.test.util.ReflectionTestUtils;
 
-@RunWith(PowerMockRunner.class)
-@PrepareForTest({JasperFillManager.class,JasperExportManager.class})
 @SuppressWarnings("PMD.TooManyMethods")
 public class JasperReportServiceTest {
 
@@ -120,8 +112,6 @@ public class JasperReportServiceTest {
     ReflectionTestUtils.setField(jasperReportService, "timeZoneId", TIME_ZONE_ID);
     ReflectionTestUtils.setField(jasperReportService, "groupingSeparator", GROUPING_SEPARATOR);
     ReflectionTestUtils.setField(jasperReportService, "groupingSize", GROUPING_SIZE);
-    mockStatic(JasperFillManager.class);
-    mockStatic(JasperExportManager.class);
     testReportData = new byte[]{0x1};
   }
 
@@ -231,11 +221,9 @@ public class JasperReportServiceTest {
         "description");
     when(dataSource.getConnection()).thenReturn(mock(Connection.class));
     JasperPrint jasperPrint = mock(JasperPrint.class);
-    PowerMockito.when(JasperFillManager.fillReport(any(JasperReport.class), anyMap(),
-        any(Connection.class)))
-        .thenReturn(jasperPrint);
-    PowerMockito.when(JasperExportManager.exportReportToPdf(jasperPrint))
-        .thenReturn(testReportData);
+    doReturn(jasperPrint).when(jasperReportService)
+        .fillFromDatabase(any(JasperReport.class), anyMap(), any(Connection.class));
+    doReturn(testReportData).when(jasperReportService).exportToPdf(jasperPrint);
 
     byte[] reportData = jasperReportService.generateReport(jasperTemplate, params);
 

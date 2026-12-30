@@ -18,6 +18,7 @@ package org.openlmis.stockmanagement;
 import static org.flywaydb.core.api.callback.Event.AFTER_MIGRATE;
 
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.Optional;
@@ -54,7 +55,7 @@ public class ExportSchemaFlywayCallback extends BaseCallback {
       try {
         schemaName = Optional.ofNullable(schemaName).orElse("stockmanagement");
 
-        Process proc = Runtime.getRuntime().exec("/app/export_schema.sh " + schemaName);
+        Process proc = start("/app/export_schema.sh " + schemaName);
 
         StreamGobbler streamGobbler =
             new StreamGobbler(proc.getInputStream(), XLOGGER::info);
@@ -67,6 +68,11 @@ public class ExportSchemaFlywayCallback extends BaseCallback {
 
       XLOGGER.exit(exitCode);
     }
+  }
+
+  // Has its own method, so that a test can run the callback without starting a process.
+  Process start(String command) throws IOException {
+    return Runtime.getRuntime().exec(command);
   }
 
   private static class StreamGobbler implements Runnable {

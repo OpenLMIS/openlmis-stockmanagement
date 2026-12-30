@@ -13,7 +13,7 @@ This site is the history of that work: for every step what changed, why, and wha
 
 | 0 | xref:baseline.adoc[Baseline: Java 8, Spring Boot 2.2.2, 1032 tests] | done
 | 1 | xref:gradle.adoc[Gradle 5.2 to 6.9, started with the wrapper] | done
-| 2 | xref:powermock.adoc[PowerMock to Mockito] | planned
+| 2 | xref:powermock.adoc[PowerMock to Mockito] | done
 | 3 | Spring Boot 2.2 to 2.7 | planned
 | 4 | The old Spring Security OAuth2 to the resource server of Spring Security | planned
 | 5 | Java 8 to 17 | planned

@@ -32,6 +32,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.junit.MockitoJUnitRunner;
 import org.openlmis.stockmanagement.dto.referencedata.FacilityDto;
 import org.openlmis.stockmanagement.dto.referencedata.FacilityTypeDto;
 import org.openlmis.stockmanagement.dto.referencedata.GeographicZoneDto;
@@ -40,17 +41,8 @@ import org.openlmis.stockmanagement.dto.referencedata.UserDto;
 import org.openlmis.stockmanagement.exception.PermissionMessageException;
 import org.openlmis.stockmanagement.service.referencedata.FacilityReferenceDataService;
 import org.openlmis.stockmanagement.util.AuthenticationHelper;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.core.classloader.annotations.PowerMockIgnore;
-import org.powermock.core.classloader.annotations.PrepareForTest;
-import org.powermock.modules.junit4.PowerMockRunner;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.provider.OAuth2Authentication;
 
-@RunWith(PowerMockRunner.class)
-@PrepareForTest(SecurityContextHolder.class)
-@PowerMockIgnore("javax.security.auth.*")
+@RunWith(MockitoJUnitRunner.Silent.class)
 public class HomeFacilityPermissionServiceTest {
 
   private static final String OTHER_TYPE_CODE = "otherTypeCode";
@@ -60,12 +52,6 @@ public class HomeFacilityPermissionServiceTest {
 
   @Mock
   private AuthenticationHelper authenticationHelper;
-
-  @Mock
-  private SecurityContext securityContext;
-
-  @Mock
-  private OAuth2Authentication authentication;
 
   @Mock
   private FacilityReferenceDataService facilityService;
@@ -78,10 +64,6 @@ public class HomeFacilityPermissionServiceTest {
 
   @Before
   public void setUp() {
-    PowerMockito.mockStatic(SecurityContextHolder.class);
-    PowerMockito.when(SecurityContextHolder.getContext()).thenReturn(securityContext);
-    when(securityContext.getAuthentication()).thenReturn(authentication);
-    when(authentication.isClientOnly()).thenReturn(false);
     homeFacilityId = randomUUID();
     programId = randomUUID();
     facilityTypeId = randomUUID();

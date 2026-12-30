@@ -1,6 +1,6 @@
 = Step 2: PowerMock to Mockito
 
-NOTE: Planned. This page explains the decision. The result comes when the step is done.
+PowerMock is gone, and so are its two dependencies. The 1032 tests are the same.
 
 == What is PowerMock for?
 
@@ -25,25 +25,47 @@ every run opens it again with `--add-opens`.
 == Why is it no longer needed?
 
 Mockito can fake static methods itself since version 3.4, with `mockStatic`. But the better question is whether a test
-needs that at all. PowerMock is in 6 test classes:
+needs that at all. In all 6 test classes the answer was no:
 
 [cols="2,2,2"]
 |===
-| Test | Uses PowerMock for | Plan
+| Test | Used PowerMock for | Now
 
 | `PhysicalInventoryValidatorTest`, `OrderableFulfillReferenceDataServiceTest`
 | nothing, only the import of `when` and `doReturn`
-| import them from Mockito
+| the same methods of Mockito
 
-| `HomeFacilityPermissionServiceTest`, `StockEventProcessContextBuilderTest`
+| `StockEventProcessContextBuilderTest`
 | `SecurityContextHolder.getContext()`
-| no mock: `SecurityContextHolder.setContext(...)` is made for this
+| `SecurityContextHolder.setContext(...)`, which is made for this, and `clearContext()` at the end
+
+| `HomeFacilityPermissionServiceTest`
+| `SecurityContextHolder.getContext()`
+| nothing: the class under test never looks at the security context
 
 | `JasperReportServiceTest`
 | `JasperFillManager`, `JasperExportManager`
-| `mockStatic` of Mockito
+| the service has a small method for each static call, and the test replaces that method
 
 | `ExportSchemaFlywayCallbackTest`
 | `Runtime.getRuntime()`
-| look at the class first: it is hard to test because it starts the process itself
+| the same: the method `start` starts the process
 |===
+
+== Why not mockStatic?
+
+Spring Boot 2.2 brings Mockito 3.1, and `mockStatic` needs 3.4. A newer Mockito needs a newer Byte Buddy, and Hibernate
+uses Byte Buddy too, in production. A step about tests should not change a library of the running application.
+Moving a static call into its own method needs no new version:
+
+[source,java]
+----
+Process start(String command) throws IOException {
+  return Runtime.getRuntime().exec(command);
+}
+----
+
+== A test that checked nothing
+
+`ExportSchemaFlywayCallbackTest` had no assertion, and the class under test catches every exception. So the test could
+not fail. Now it checks the command and that the callback waits for the process.

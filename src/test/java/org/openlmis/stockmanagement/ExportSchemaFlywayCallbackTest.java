@@ -15,7 +15,8 @@
 
 package org.openlmis.stockmanagement;
 
-import static org.mockito.Matchers.anyString;
+import static org.junit.Assert.assertEquals;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -27,37 +28,40 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
-import org.powermock.api.mockito.PowerMockito;
-import org.powermock.modules.junit4.PowerMockRunner;
+import org.mockito.junit.MockitoJUnitRunner;
 
-@RunWith(PowerMockRunner.class)
+@RunWith(MockitoJUnitRunner.class)
 public class ExportSchemaFlywayCallbackTest {
-  
+
   private ExportSchemaFlywayCallback callback;
 
-  @Mock
-  private Context mockConnection;
+  private String startedCommand;
 
   @Mock
-  private Runtime mockRuntime;
-  
+  private Context context;
+
   @Mock
   private Process proc;
 
   @Before
   public void setUp() throws IOException, InterruptedException {
-    callback = new ExportSchemaFlywayCallback();
-    PowerMockito.mockStatic(Runtime.class);
-    when(Runtime.getRuntime()).thenReturn(mockRuntime);
-    when(mockRuntime.exec(anyString())).thenReturn(proc);
+    callback = new ExportSchemaFlywayCallback() {
+      @Override
+      Process start(String command) {
+        startedCommand = command;
+        return proc;
+      }
+    };
     InputStream stubStdOut = IOUtils.toInputStream("Out test line", "UTF-8");
     when(proc.getInputStream()).thenReturn(stubStdOut);
     when(proc.waitFor()).thenReturn(0);
   }
-  
-  @Test
-  public void afterMigrateShouldProcessStreams() {
 
-    callback.handle(Event.AFTER_MIGRATE, mockConnection);
+  @Test
+  public void afterMigrateShouldProcessStreams() throws InterruptedException {
+    callback.handle(Event.AFTER_MIGRATE, context);
+
+    assertEquals("/app/export_schema.sh stockmanagement", startedCommand);
+    verify(proc).waitFor();
   }
 }
